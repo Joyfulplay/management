@@ -1,0 +1,27 @@
+# TimeFlow · Windows 本地预览版
+
+在本机运行 [TimeFlow.exe](out/TimeFlow/TimeFlow.exe)。保留同目录依赖。使用 Windows 11 x64、.NET 10 和 Windows App Runtime 2.7.2，未打包 MSIX。
+
+点击左下「预览示例数据」试用。示例库只在内存里，退出即丢弃。实际使用前请先退出示例。运行期间只打开一个实例。
+
+## 使用和数据
+
+- 概览可切换日期。首次使用手动开启记录，后续启动沿用开关。每 5 秒采样一次前台进程名，切换时长有采样误差，超过 3 分钟无输入后暂停。时间轴展示最近 100 条，分布按整天计算。
+- 最小化仍运行，关闭后停止采集和提醒。专注按结束时间恢复，下次启动补记到期时段。当前提醒只在应用内显示。
+- 日记按日多篇，停笔约 1 秒、切换页面和正常退出时保存。数据库在 `%LOCALAPPDATA%\TimeFlow\timeflow.db`，未加密。备份前退出应用并复制整个数据目录。当前无云端备份。
+- 预览示例期间真实库不会采集，正式专注的截止时间仍按实际时间计算。
+
+## 代码和验证
+
+- `windows/TimeFlow` 为 WinUI 3 桌面项目。MainWindow 管理导航与日期，ActivityView、JournalView、FocusView 分别提供模块界面。ActivityTracker 目前在 UI 进程内运行，独立原生后台采集器留待后续。
+- `windows/Core` 是独立 .NET 类库。Modules 定义日记、时段、专注模型。Storage 按模块、ID 存储 JSON 记录，使用日期索引。新增模块可使用独立模块名和类型，不依赖 UI。
+- 同步接口 ISyncProvider 提供推送及按游标拉取的扩展点。业务记录写入时同时设置 pending，按设备、模块、ID 和修订号识别变更。每批最多 100 条，确认成功时只清除对应修订，失败保留。设备开关与运行中的计时器不入队。尚未实现 WebDAV、加密传输、拉取落库、冲突合并或历史版本。不要把活动中的 SQLite 文件放进同步盘。
+- `windows/Checks` 使用独立临时库、模拟传输验证持久化、专注恢复、跨日、失败重试与并发编辑。
+
+在根目录使用 PowerShell 执行以下命令。重新发布前关闭已打开的发布版。
+
+```powershell
+dotnet run --project windows/Checks -c Release
+dotnet build windows/TimeFlow -c Release -p:Platform=x64 -r win-x64
+dotnet publish windows/TimeFlow -c Release -p:Platform=x64 -r win-x64 --self-contained false -o out/TimeFlow
+```
