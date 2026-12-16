@@ -66,6 +66,21 @@ public sealed class Store : IDisposable
         while(r.Read())result.Add(JsonSerializer.Deserialize<T>(r.GetString(0))!);
         return result;
     }
+    internal IEnumerable<string> ActivityProcesses()
+    {
+        using var c=db.CreateCommand();
+        c.CommandText="SELECT DISTINCT json_extract(body,'$.Title') FROM records WHERE module='activity'";
+        using var r=c.ExecuteReader();
+        while(r.Read()) yield return r.GetString(0);
+    }
+    internal IEnumerable<Interval> ActivityRange(DateOnly? from)
+    {
+        using var c=db.CreateCommand();
+        c.CommandText="SELECT body FROM records WHERE module='activity' AND day >= $from";
+        c.Parameters.AddWithValue("$from",(from??DateOnly.MinValue).ToString("O"));
+        using var r=c.ExecuteReader();
+        while(r.Read()) yield return JsonSerializer.Deserialize<Interval>(r.GetString(0))!;
+    }
     public async Task PushAsync(ISyncProvider provider,CancellationToken token)
     {
         List<Change> batch=[];

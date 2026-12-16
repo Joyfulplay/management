@@ -9,14 +9,15 @@ namespace TimeFlow;
 public sealed partial class MainWindow : Window
 {
     static DateOnly Today=>DateOnly.FromDateTime(DateTime.Today);
-    static readonly string[] Pages=["概览","时间轴","专注","日记","设置"];
-    static readonly string[] Icons=["\uE80F","\uE81C","\uE916","\uE8F1","\uE713"];
+    static readonly string[] Pages=["概览","时间轴","专注","日记","设置","归类"];
+    static readonly string[] Icons=["\uE80F","\uE81C","\uE916","\uE8F1","\uE713","\uE8EC"];
     static readonly string[] Colors=["168477","F09964","7598D9","A592C7","D3AD55","9DB6B6"];
     readonly string folder=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"TimeFlow");
     Store db=null!;
     History usage=null!;
     Diary diary=null!;
     Focus focus=null!;
+    Catalog catalog=null!;
     ActivityTracker tracker=null!;
     readonly DispatcherTimer tick=new(){Interval=TimeSpan.FromSeconds(1)};
     DateOnly day=Today, lastToday=Today;
@@ -59,6 +60,8 @@ public sealed partial class MainWindow : Window
             nav.Add(b);
             (i==4?Footer:Menu).Children.Add(b);
         }
+        Menu.Children.Remove(nav[5]);
+        Menu.Children.Insert(2,nav[5]);
         Open(false);
         tick.Tick+=(_,_)=>Pulse();
         tick.Start();
@@ -80,12 +83,15 @@ public sealed partial class MainWindow : Window
         db=new(preview?":memory:":System.IO.Path.Combine(folder,"timeflow.db"));
         diary=new(db);
         usage=new(db,"activity");
-        tracker=new(usage);
+
         focus=new(db);
         tracking=db.Read<bool>("tracking").FirstOrDefault();
         Mode.Content=demo?"退出示例":"预览示例数据";
         Status.Text=demo?"示例 · 不写入本机":"仅保存在本机";
         if(demo)Seed();
+        catalog=new(db);
+        tracker=new(usage,catalog);
+        UpdateBadge();
         Go(0,Today);
     }
     void ChangeMode(object sender,RoutedEventArgs args)
@@ -126,7 +132,7 @@ public sealed partial class MainWindow : Window
         if(tracking && now>=sampleDue)
         {
             sampleDue=now.AddSeconds(5);
-            try{tracker.Sample(now);}
+            try{tracker.Sample(now);UpdateBadge();}
             catch(Microsoft.Data.Sqlite.SqliteException){tracking=false;Alert("记录写入失败，请检查磁盘空间。");}
             if(page<2 && day==Today)RefreshUsage();
         }
@@ -159,7 +165,7 @@ public sealed partial class MainWindow : Window
         ContentArea.Children.Clear();HeroActions.Children.Clear();
         Heading.Text=(page==0?(day==Today?"今日概览":"每日概览"):Pages[page])+(demo?"   ·   示例":"");
         Hero.Visibility=page==0?Visibility.Visible:Visibility.Collapsed;
-        Dates.Visibility=page is 2 or 4?Visibility.Collapsed:Visibility.Visible;
+        Dates.Visibility=page is 2 or 4 or 5?Visibility.Collapsed:Visibility.Visible;
         Picker.MaxDate=DateTimeOffset.Now;
         Picker.Date=day.ToDateTime(TimeOnly.MinValue);
         NextButton.IsEnabled=day<Today;
@@ -175,6 +181,7 @@ public sealed partial class MainWindow : Window
             case 2: FocusPage();break;
             case 3: Journal();break;
             case 4: Settings();break;
+            case 5: Classification();break;
         }
     }
     static SolidColorBrush Brush(string hex)
@@ -216,5 +223,3 @@ public sealed partial class MainWindow : Window
         return seconds<60?$"{t.Seconds} 秒":seconds<3600?$"{t.Minutes} 分钟":$"{(int)t.TotalHours} 小时 {t.Minutes} 分钟";
     }
 }
-
-

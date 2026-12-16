@@ -31,6 +31,40 @@ try
     Check(fake.Batch.Single().Revision==2,"new edit survives stale acknowledgement");
     await reopened.PushAsync(fake,default);
     Check(fake.Requests==3,"no uploads after ack");
+    var usage=new History(reopened,"activity");
+    usage.Record(new("1","Code",start,start.AddMinutes(3)));
+    usage.Record(new("2","Mystery",start,start.AddMinutes(1)));
+    var catalog=new Catalog(reopened);
+    var code=catalog.Get("CODE");
+    Check(catalog.Apps.Count()==2 && catalog.Parent(catalog.Resolve(code)).Name=="工作","discover and classify historical apps");
+    var totals=catalog.Summary(day);
+    Check(totals.Sum(t=>t.Classified)==180 && totals.Sum(t=>t.Seconds)==240,"time coverage and unknown");
+    catalog.SaveGroup(new("custom","项目","#A1b2c3"));
+    catalog.SaveGroup(new("client","客户","558877","custom"));
+    try{catalog.SaveGroup(new("deep","第三级","FFFFFF","client"));throw new Exception("depth");}
+    catch(ArgumentException){Check(true,"two levels only");}
+    catalog.Edit(["Code","Mystery"],p=>Catalog.Assign(p with {Tags=Catalog.Tags([" 项目 ","#AI","ai"])},"client"));
+    catalog.Options(false,true);
+    catalog=new Catalog(reopened);
+    Check(catalog.Apps.All(p=>p.Tags.Length==2 && catalog.Label(catalog.Resolve(p))=="项目 / 客户") &&
+        catalog.Summary(day).Sum(t=>t.Classified)==240,"bulk labels, manual override and restore");
+    catalog.Edit(["Code"],p=>Catalog.Assign(p,"web",start.AddMinutes(4)));
+    Check(catalog.Resolve(catalog.Get("Code"),start).Id=="client" && catalog.Resolve(catalog.Get("Code")).Id=="web","future only");
+    catalog.Edit(["Mystery"],p=>p with {Policy=Recording.Blocked});
+    var sampler=new ActivitySampler(usage,catalog);
+    sampler.Observe("Code",start.AddSeconds(200));
+    sampler.Observe("Mystery",start.AddSeconds(205));
+    sampler.Observe("Mystery",start.AddSeconds(210));
+    sampler.Observe("Code",start.AddSeconds(215));
+    sampler.Observe("Code",start.AddSeconds(220));
+    Check(usage.On(day).Count==3 && usage.On(day).Where(catalog.Included).Sum(i=>i.Seconds)==185,"blocked interval and no time leak");
+    catalog.Edit(["Code"],p=>p with {Policy=Recording.Excluded});
+    sampler.Observe("Code",start.AddSeconds(225));
+    Check(!usage.On(day).Any(catalog.Included) && usage.On(day).Sum(i=>i.Seconds)==250,"exclude while preserving data");
+    catalog.DeleteGroup("client");
+    Check(catalog.Resolve(catalog.Get("Mystery")).Id==Catalog.Unknown,"deleted category fallback");
+    await reopened.PushAsync(fake,default);
+    Check(fake.Batch.All(x=>x.Module=="activity"),"local profiles never uploaded");
 }
 finally{File.Delete(path);}
 class Fake:ISyncProvider

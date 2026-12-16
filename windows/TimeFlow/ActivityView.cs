@@ -40,10 +40,19 @@ public sealed partial class MainWindow
     }
     void RefreshUsage()
     {
-        var data=usage.On(day);
+        var data=usage.On(day).Where(catalog.Included).ToList();
         Total.Text=Duration(data.Sum(x=>x.Seconds));
-        var apps=data.GroupBy(x=>x.Title).OrderByDescending(x=>x.Sum(y=>y.Seconds)).ToList();
-        var summary=Stack(13,Pair(Text("应用分布",18,"213F40",true),
+        var byApp=catalog.State.ByApp;
+        void Switch(bool value)
+        {
+            if(value!=byApp && SaveCatalog(()=>catalog.Options(catalog.State.Automatic,value)))RefreshUsage();
+        }
+        var apps=data.GroupBy(x=>{
+            var app=catalog.Get(x.Title);
+            return byApp?app.Process:catalog.Parent(catalog.Resolve(app,x.Start)).Id;
+        }).OrderByDescending(x=>x.Sum(y=>y.Seconds)).ToList();
+        var summary=Stack(13,Pair(Row(12,Text("使用分布",18,"213F40",true),
+            Btn("分类",()=>Switch(false),!byApp),Btn("应用",()=>Switch(true),byApp),Btn("管理归类",()=>{managing=false;Go(5);})),
             Text(demo?"示例数据":tracking?"●  正在记录":"记录已关闭",13,"34786E")));
         if(data.Count==0)
         {
@@ -58,13 +67,14 @@ public sealed partial class MainWindow
             for(int i=0;i<Math.Min(6,apps.Count);i++)
             {
                 bool rest=i==5&&apps.Count>6;
-                string name=rest?"其他":apps[i].Key;
+                string name=rest?"其他":byApp?catalog.Get(apps[i].Key).Name:catalog.Find(apps[i].Key).Name;
+                var color=rest?"B8C6C5":byApp?Colors[i]:catalog.Find(apps[i].Key).Color;
                 var seconds=(rest?apps.Skip(5).SelectMany(g=>g):apps[i].AsEnumerable()).Sum(x=>x.Seconds);
                 bar.ColumnDefinitions.Add(new(){Width=new(seconds,GridUnitType.Star)});
-                var block=new Border{Background=Brush(Colors[i])};
+                var block=new Border{Background=Brush(color)};
                 Grid.SetColumn(block,i);bar.Children.Add(block);
                 var label=Text(name,13);label.MaxWidth=90;label.MaxLines=1;label.TextTrimming=TextTrimming.CharacterEllipsis;
-                list.Children.Add(Row(7,new Border{Background=Brush(Colors[i]),Width=9,Height=9,CornerRadius=new(5)},label,
+                list.Children.Add(Row(7,new Border{Background=Brush(color),Width=9,Height=9,CornerRadius=new(5)},label,
                     Text(Duration(seconds),12,"648181")));
             }
             summary.Children.Add(bar);
@@ -79,7 +89,11 @@ public sealed partial class MainWindow
         if(items.Count==0)rows.Children.Add(Text("这一天还没有活动。"));
         foreach(var (item,kind) in items.Take(100))
         {
-            var line=Text($"{item.Start:HH:mm:ss}   –   {item.End:HH:mm:ss}       {kind}     {item.Title}");
+            var app=kind=="应用"?catalog.Get(item.Title):null;
+            var group=app==null?null:catalog.Resolve(app,item.Start);
+            var line=Columns("a a 1* 1*",Dot(group?.Color??"E49059"),
+                Text($"{item.Start:HH:mm:ss} – {item.End:HH:mm:ss}",13,"577071"),
+                Short(app?.Name??item.Title),Short(group==null?"专注":catalog.Label(group),13,"476C68"));
             rows.Children.Add(Pair(line,Text(Duration(item.Seconds),13,"557573")));
         }
         if(items.Count>100)rows.Children.Add(Text("显示最近 100 条记录",12,"637777"));
@@ -91,7 +105,7 @@ public sealed partial class MainWindow
         var toggle=Btn(tracking?"暂停记录":"开启记录",ToggleTracking);
         toggle.IsEnabled=!demo;
         ContentArea.Children.Add(Card(Stack(14,Pair(Text("前台应用记录",18,"183D39",true),toggle),
-            Text("仅采集前台进程名称和使用时段，每 5 秒采样。连续 3 分钟无输入后暂停。最小化或驻留托盘时仍会记录，退出程序后停止。",14,"577071"))));
+            Text("每 5 秒采样前台进程名和时段，本机保存程序路径以显示图标，不采集窗口标题或网址。连续 3 分钟无输入后暂停。最小化或驻留托盘时仍会记录，退出程序后停止。",14,"577071"))));
         ContentArea.Children.Add(Card(Stack(12,Text("存储与同步",18,"183D39",true),
             Text(demo?"示例保存在内存中，退出示例后丢弃。":"本机 SQLite 数据库（未加密）\n"+System.IO.Path.Combine(folder,"timeflow.db")),
             Text("云端同步未接入，所有记录仅留在本机。",14,"577071"))));
