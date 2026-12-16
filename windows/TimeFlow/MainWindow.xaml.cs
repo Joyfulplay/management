@@ -28,6 +28,16 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        AppWindow.SetIcon(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
+        if (Microsoft.UI.Windowing.AppWindowTitleBar.IsCustomizationSupported())
+        {
+            var bar = AppWindow.TitleBar;
+            var background = ((SolidColorBrush)FrameBox.Background).Color;
+            bar.BackgroundColor = bar.InactiveBackgroundColor = background;
+            bar.ButtonBackgroundColor = bar.ButtonInactiveBackgroundColor = background;
+            bar.ForegroundColor = bar.ButtonForegroundColor = ((SolidColorBrush)Heading.Foreground).Color;
+            bar.InactiveForegroundColor = bar.ButtonInactiveForegroundColor = ((SolidColorBrush)Status.Foreground).Color;
+        }
         AppWindow.Resize(new(1170,855));
         FrameBox.SizeChanged+=(_,e)=>{
             double scale=Math.Min(1,Math.Min(e.NewSize.Width/1040,Math.Max(.73,e.NewSize.Height/730)));
@@ -52,8 +62,16 @@ public sealed partial class MainWindow : Window
         Open(false);
         tick.Tick+=(_,_)=>Pulse();
         tick.Start();
-        AppWindow.Closing+=(_,e)=>{if(!Flush())e.Cancel=true;};
-        Closed+=(_,_)=>{tick.Stop();Flush();db.Dispose();};
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(Preferences);
+            stayInTray = key?.GetValue("StayInTray") is not 0;
+        }
+        catch (Exception e) when (AccessError(e)) { Alert("无法读取关闭设置，默认驻留托盘。"); }
+        tray = new TrayIcon(Handle, choice => DispatcherQueue.TryEnqueue(() => TrayCommand(choice)),
+            () => demo ? null : tracking ? "暂停记录" : "开启记录");
+        AppWindow.Closing += OnClosing;
+        Closed+=(_,_)=>{tray.Dispose();tick.Stop();Flush();db.Dispose();};
     }
     void Open(bool preview)
     {

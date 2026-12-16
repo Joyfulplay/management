@@ -48,7 +48,7 @@ public sealed partial class MainWindow
         if(data.Count==0)
         {
             summary.Children.Add(new Border{Height=13,Background=Brush("EDF2F1"),CornerRadius=new(6)});
-            summary.Children.Add(Text(day!=Today?"这一天没有应用记录。":tracking?"等待首次采样，约 5 秒后显示。":"开启后每 5 秒记录一次前台应用名。空闲超过 3 分钟暂停，关闭窗口后停止。",14,"667C7D"));
+            summary.Children.Add(Text(day!=Today?"这一天没有应用记录。":tracking?"等待首次采样，约 5 秒后显示。":"开启后每 5 秒记录一次前台应用名。空闲超过 3 分钟暂停，退出程序后停止。",14,"667C7D"));
         }
         else
         {
@@ -87,10 +87,11 @@ public sealed partial class MainWindow
     }
     void Settings()
     {
+        DesktopSettings();
         var toggle=Btn(tracking?"暂停记录":"开启记录",ToggleTracking);
         toggle.IsEnabled=!demo;
         ContentArea.Children.Add(Card(Stack(14,Pair(Text("前台应用记录",18,"183D39",true),toggle),
-            Text("仅采集前台进程名称和使用时段，每 5 秒采样。连续 3 分钟无输入后暂停。最小化仍运行，关闭窗口即停止。",14,"577071"))));
+            Text("仅采集前台进程名称和使用时段，每 5 秒采样。连续 3 分钟无输入后暂停。最小化或驻留托盘时仍会记录，退出程序后停止。",14,"577071"))));
         ContentArea.Children.Add(Card(Stack(12,Text("存储与同步",18,"183D39",true),
             Text(demo?"示例保存在内存中，退出示例后丢弃。":"本机 SQLite 数据库（未加密）\n"+System.IO.Path.Combine(folder,"timeflow.db")),
             Text("云端同步未接入，所有记录仅留在本机。",14,"577071"))));

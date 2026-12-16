@@ -19,6 +19,7 @@
 
 
   <ItemGroup>
+    <Content Include="Assets\AppIcon.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <ProjectReference Include="..\Core\Core.csproj" />
     <Manifest Include="$(ApplicationManifest)" />
   </ItemGroup>

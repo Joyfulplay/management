@@ -21,7 +21,10 @@ namespace TimeFlow;
 /// </summary>
 public partial class App : Application
 {
-    private Window? _window;
+    [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, ExactSpelling = true)]
+    private static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
+    private MainWindow? _window;
+    private readonly EventWaitHandle show = new(false, EventResetMode.AutoReset, @"Local\TimeFlow.Show.01a26b48");
     private readonly Mutex instance = new(false, @"Local\TimeFlow.Windows.01a26b48");
     
     /// <summary>
@@ -30,6 +33,7 @@ public partial class App : Application
     /// </summary>
     public App()
     {
+        SetCurrentProcessExplicitAppUserModelID("TimeFlow.Desktop");
         InitializeComponent();
     }
 
@@ -39,9 +43,18 @@ public partial class App : Application
     /// <param name="args">Details about the launch request and process.</param>
     protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
     {
-        if (!instance.WaitOne(0)) { Exit(); return; }
+        bool background = Environment.GetCommandLineArgs().Skip(1).Contains("--tray");
+        try
+        {
+            if (!instance.WaitOne(0)) { if (!background) show.Set(); Exit(); return; }
+        }
+        catch (AbandonedMutexException) { /* Previous instance ended unexpectedly. */ }
         _window = new MainWindow();
-        _window.Activate();
+        var queue = _window.DispatcherQueue;
+        var listener = ThreadPool.RegisterWaitForSingleObject(show, (_,_) =>
+            queue.TryEnqueue(_window.RestoreWindow), null, Timeout.Infinite, false);
+        _window.Closed += (_,_) => listener.Unregister(null);
+        _window.Start(background);
     }
 }
 
