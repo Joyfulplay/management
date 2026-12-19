@@ -146,15 +146,30 @@ public sealed class Catalog
             ? p with {Changes=[..(p.Changes??[]).Where(x=>x.From<date),new(date,id)]}
             : p with {Category=id,Changes=null};
     public bool Included(Interval i)=>Get(i.Title).Policy==Recording.Normal;
+    public List<AnnualUsage> Annual(DateOnly through)
+    {
+        var reports=new Dictionary<string,AnnualUsage>(StringComparer.OrdinalIgnoreCase);
+        foreach(var row in db.ActivityRange(new(through.Year,1,1),through))
+        {
+            if(!Included(row) || row.Seconds<=0)continue;
+            var app=Get(row.Title);
+            if(!reports.TryGetValue(app.Process,out var report))
+                reports[app.Process]=report=new AnnualUsage(app);
+            report.Add(row);
+        }
+        return reports.Values.OrderByDescending(r=>r.Seconds).ThenBy(r=>r.App.Name).ToList();
+    }
+
     public List<AppUsage> Summary(DateOnly? from)
     {
         var totals=new Dictionary<string,AppUsage>(StringComparer.OrdinalIgnoreCase);
+        var sessions=new HashSet<(string,string)>();
         foreach(var row in db.ActivityRange(from))
         {
             var p=Get(row.Title);
             var prev=totals.GetValueOrDefault(p.Process)??new AppUsage(p.Process,0,DateTimeOffset.MinValue,0,0);
             totals[p.Process]=new(p.Process,prev.Seconds+row.Seconds,prev.Last>row.End?prev.Last:row.End,
-                prev.Count+1,prev.Classified+(Resolve(p,row.Start).Id==Unknown?0:row.Seconds));
+                prev.Count+(sessions.Add((p.Process,row.Id))?1:0),prev.Classified+(Resolve(p,row.Start).Id==Unknown?0:row.Seconds));
         }
         return apps.Values.Select(p=>totals.GetValueOrDefault(p.Process)??new AppUsage(p.Process,0,DateTimeOffset.MinValue,0,0)).ToList();
     }

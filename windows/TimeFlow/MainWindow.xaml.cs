@@ -9,8 +9,8 @@ namespace TimeFlow;
 public sealed partial class MainWindow : Window
 {
     static DateOnly Today=>DateOnly.FromDateTime(DateTime.Today);
-    static readonly string[] Pages=["概览","时间轴","专注","日记","设置","归类"];
-    static readonly string[] Icons=["\uE80F","\uE81C","\uE916","\uE8F1","\uE713","\uE8EC"];
+    static readonly string[] Pages=["概览","时间轴","专注","日记","设置","归类","使用统计"];
+    static readonly string[] Icons=["\uE80F","\uE81C","\uE916","\uE8F1","\uE713","\uE8EC","\uE9D2"];
     static readonly string[] Colors=["168477","F09964","7598D9","A592C7","D3AD55","9DB6B6"];
     readonly string folder=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"TimeFlow");
     Store db=null!;
@@ -62,6 +62,8 @@ public sealed partial class MainWindow : Window
         }
         Menu.Children.Remove(nav[5]);
         Menu.Children.Insert(2,nav[5]);
+        Menu.Children.Remove(nav[6]);
+        Menu.Children.Insert(2,nav[6]);
         Open(false);
         tick.Tick+=(_,_)=>Pulse();
         tick.Start();
@@ -78,6 +80,8 @@ public sealed partial class MainWindow : Window
     }
     void Open(bool preview)
     {
+        reportProcess=null;
+        reportYear=Today.Year;
         demo=preview;
         Directory.CreateDirectory(folder);
         db=new(preview?":memory:":System.IO.Path.Combine(folder,"timeflow.db"));
@@ -165,7 +169,7 @@ public sealed partial class MainWindow : Window
         ContentArea.Children.Clear();HeroActions.Children.Clear();
         Heading.Text=(page==0?(day==Today?"今日概览":"每日概览"):Pages[page])+(demo?"   ·   示例":"");
         Hero.Visibility=page==0?Visibility.Visible:Visibility.Collapsed;
-        Dates.Visibility=page is 2 or 4 or 5?Visibility.Collapsed:Visibility.Visible;
+        Dates.Visibility=page is 2 or 4 or 5 or 6?Visibility.Collapsed:Visibility.Visible;
         Picker.MaxDate=DateTimeOffset.Now;
         Picker.Date=day.ToDateTime(TimeOnly.MinValue);
         NextButton.IsEnabled=day<Today;
@@ -182,6 +186,7 @@ public sealed partial class MainWindow : Window
             case 3: Journal();break;
             case 4: Settings();break;
             case 5: Classification();break;
+            case 6: Statistics();break;
         }
     }
     static SolidColorBrush Brush(string hex)

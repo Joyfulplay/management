@@ -1,7 +1,7 @@
 ﻿[Setup]
 AppId=TimeFlow.Desktop
 AppName=TimeFlow
-AppVersion=1.1.0
+AppVersion=1.2.0
 AppMutex=Local\TimeFlow.Windows.01a26b48
 DefaultDirName={localappdata}\Programs\TimeFlow
 PrivilegesRequired=lowest

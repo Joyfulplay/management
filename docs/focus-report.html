@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TimeFlow · 专注分析样稿</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1100px;padding:4vw;background:#f2f6f5;color:#183b37;font:15px/1.6 "Segoe UI","Microsoft YaHei",sans-serif}
+header,section,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #d6e1df;padding-bottom:14px}b{font-size:18px}small,footer{color:#506e6a}h1{font-size:28px;margin:24px 0 0}h2{font-size:17px;margin:0 0 10px}
+button{font:inherit;border:0;cursor:pointer;background:transparent;color:inherit;padding:7px 13px;border-radius:8px}button[aria-pressed=true]{background:#146e62;color:white}button:hover{box-shadow:0 0 0 2px #69aa9f}
+article,nav{background:white;border:1px solid #dce7e4;border-radius:15px;padding:20px}nav{padding:4px;gap:2px;margin-top:15px}
+main,#cards{display:grid;gap:14px;margin:20px 0;grid-template-columns:1.7fr 1fr}#cards{grid-template-columns:repeat(4,1fr)}strong{font-size:27px;display:block;font-weight:600}
+#plot{display:flex;height:208px;gap:2%;align-items:end;margin:18px 0 4px;background:repeating-linear-gradient(to top,transparent 0 51px,#eff4f3 51px 52px)}
+#plot button{flex:1;min-width:0;padding:0;font-size:12px}i{display:block;width:70%;max-width:46px;margin:auto;background:#238675}i:first-of-type{background:#efaf61;border-radius:5px 5px 0 0}
+progress{width:100%;height:13px;accent-color:#238675;margin:5px 0 14px}table{width:100%;border-collapse:collapse;text-align:left;font-size:14px}td,th{padding:10px 5px;border-bottom:1px solid #edf1f0}footer{margin:14px 0;font-size:13px}
+@media(max-width:760px){main{grid-template-columns:1fr}#cards{grid-template-columns:1fr 1fr}article{padding:12px}strong{font-size:23px}#plot{gap:0}table{min-width:520px}}
+</style>
+<header><b>◷　TimeFlow</b><small>统计　 /　专注分析　　 ·　模拟数据</small></header>
+<section><div><h1>专注分析</h1><small id="dates"></small></div><nav><button>今日</button><button>近 7 天</button><button>近 14 天</button></nav></section>
+<div id="cards"></div>
+<main><article><h2>每日投入　<small>分钟</small></h2><small><span style="color:#238675">■</span> 自然完成　<span style="color:#bd7723">■</span> 提前结束　 ·　选择日期查看明细</small><div id="plot"></div></article>
+<article><h2>任务分布</h2><div id="tasks"></div><div id="coverage"></div></article></main>
+<article style="overflow:auto"><div class="row"><h2 id="detail"></h2><button id="reset">查看整个区间 ↗</button></div>
+<table><thead><tr><th>开始</th><th>任务</th><th>净专注</th><th>结果</th><th>打断</th><th>可见前台</th></tr></thead><tbody id="rows"></tbody></table></article>
+<footer>样稿以 12 月 19 日为今日。净专注包含提前结束前的投入。未覆盖时间可能来自离线阅读、暂停采集或隐私设置。</footer>
+<script>
+const el=id=>document.getElementById(id), names=['整理报告','阅读','学习编程'], buttons=[...document.querySelectorAll('nav button')];
+const data=Array.from({length:14},(_,i)=>Array.from({length:[3,5,4,6,2,4,3,5,6,3,4,6,5,4][i]},(_,j)=>{
+ const early=(i+j)%5===0,m=early?10:25;
+ return {day:i+6,time:['08:30','09:00','10:30','14:00','15:30','19:30'][j],task:names[(i+j)%3],m,early,interrupt:(i+j*2)%3===0?1:0,seen:m-(i+j)%8}
+}));
+const sum=(a,k='m')=>a.reduce((s,r)=>s+r[k],0);
+let list;
+function detail(a,title){
+ el('detail').textContent=title+' · '+a.length+' 轮';
+ el('rows').innerHTML=a.slice().reverse().map(r=>'<tr>'+['12/'+r.day+'　'+r.time,r.task,r.m+' 分钟',r.early?'提前结束':'自然完成',r.interrupt+' 次',r.seen+' 分钟'].map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('');
+}
+function show(n){
+ buttons.forEach((b,i)=>b.setAttribute('aria-pressed',[1,7,14][i]===n));
+ const days=data.slice(-n);list=days.flat();
+ const total=sum(list),done=list.filter(r=>!r.early).length;
+ el('dates').textContent=n===1?'12 月 19 日':'12 月 '+(20-n)+' 日 — 12 月 19 日';
+ el('cards').innerHTML=[['净专注',Math.floor(total/60)+'时 '+total%60+'分'],['完成轮数',done+' / '+list.length],['完成率',Math.round(100*done/list.length)+'%'],['记录打断',sum(list,'interrupt')+' 次']].map(([k,v])=>'<article><small>'+k+'</small><strong>'+v+'</strong></article>').join('');
+ el('plot').innerHTML='';
+ days.forEach(a=>{
+ const b=document.createElement('button'),e=sum(a.filter(r=>r.early)),d=a[0].day;
+ b.innerHTML=sum(a)+'<i style="height:'+e+'px"></i><i style="height:'+(sum(a)-e)+'px"></i>'+d+'日';
+ b.title='完成投入 '+(sum(a)-e)+' 分钟，提前结束投入 '+e+' 分钟';
+ b.onclick=()=>detail(a,'12 月 '+d+' 日');el('plot').append(b)
+ });
+ el('tasks').innerHTML=names.map(t=>[t,sum(list.filter(r=>r.task===t))]).sort((a,b)=>b[1]-a[1]).map(([t,m])=>'<div class="row">'+t+'<small>'+m+' 分钟</small></div><progress aria-label="'+t+'" max="'+total+'" value="'+m+'"></progress>').join('');
+ el('coverage').innerHTML='软件采集覆盖率　<b>'+Math.round(100*sum(list,'seen')/total)+'%</b><br><small>未覆盖 '+(total-sum(list,'seen'))+' 分钟</small>';
+ detail(list,'区间明细')
+}
+buttons.forEach((b,i)=>b.onclick=()=>show([1,7,14][i]));el('reset').onclick=()=>detail(list,'区间明细');show(7)
+</script></html>

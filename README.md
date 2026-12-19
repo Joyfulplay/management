@@ -1,8 +1,28 @@
-# TimeFlow · Windows 本地预览版
+# TimeFlow · Windows 与 Android
+
+[下载安装包和校验值](https://github.com/Joyfulplay/management/tree/codex/downloads) · [首次配对与自动同步](docs/LAN.md) · [版本目录](versions/README.md) · [原生安卓工程](android/)
+
+当前开发版本为 **1.5.1**。Windows 代码位于 [versions/1.5](versions/1.5/)，安卓使用 Kotlin 和 Android Views。两端首次配对后在同一局域网自动同步。无需服务器，不锁机。安卓为调试签名预览版。
+
+| 工程 | 功能 |
+| --- | --- |
+| [1.2](versions/1.2/) | 原始 Windows 版本快照。仓库根目录的 windows 同样保留旧基线 |
+| [1.3](versions/1.3/) | 番茄循环、暂停与打断、长短休、基础报表 |
+| [1.4](versions/1.4/) | 任务、目标、热力图和软件交叉统计 |
+| [1.5](versions/1.5/) | 日记回顾、评分、年度日历、导出、本地网络自动同步 |
+| [Android](android/) | 原生移动端、应用归类和用时分析、历史归档、跨端同步 |
+
+### 构建和测试
+
+Windows 使用 .NET 10、Windows SDK 和 Inno Setup 7。在仓库目录运行 `./versions/build.ps1 1.5`。安卓可用 Android Studio 打开 android 目录。跨端测试脚本和本机工具要求见 [Android 说明](android/README.md)。配对码、个人数据、私钥、SDK 和中间产物不包含在源码分支中。
+
+---
+
+## 旧版 1.2 使用和构建说明
 
 ## 安装版
 
-运行 [TimeFlow-Setup-x64.exe](out/TimeFlow-Setup-x64.exe)，在“准备安装”页点击“安装”后继续。安装到当前用户的 `%LOCALAPPDATA%\Programs\TimeFlow`，创建桌面和开始菜单快捷方式，完成后启动。覆盖安装前请从托盘退出。可通过 Windows 已安装的应用卸载，个人数据保留。
+运行 [TimeFlow 1.2 安装包](https://github.com/Joyfulplay/management/tree/codex/downloads)，在“准备安装”页点击“安装”后继续。安装到当前用户的 `%LOCALAPPDATA%\Programs\TimeFlow`，创建桌面和开始菜单快捷方式，完成后启动。覆盖安装前请从托盘退出。可通过 Windows 已安装的应用卸载，个人数据保留。
 
 重新构建安装包需要 Inno Setup 7。以下命令假定便携编译器位于 `out\Inno`，使用干净的发布目录。
 
@@ -18,6 +38,12 @@ dotnet publish windows/TimeFlow -c Release -p:Platform=x64 -r win-x64 --self-con
 点击左下「预览示例数据」试用。示例库只在内存里，退出即丢弃。实际使用前请先退出示例。运行期间只打开一个实例。
 
 ## 使用和数据
+
+### 使用统计（1.2）
+
+- 在左侧「使用统计」选择软件和年份。首次进入默认展示今年累计时长最多的软件。可查看使用次数、累计时长、使用天数、平均每次时长和最近使用时间。点击「刷新」读取最新记录。
+- 一次连续前台使用计一次，切换到其他软件再返回会重新计次。跨午夜的同一次使用在所选年内只计一次，跨年时每年各计一次，时长按实际落入各年的部分统计。常用时段、星期和月份的图表均按使用时长计算，悬停月柱可查看具体时长。
+- 统计只覆盖本机已采集的记录，排除「排除统计」和「禁止记录」的软件。无法还原未开启记录时的使用情况、进程启动次数或具体操作内容。
 
 ### 软件归类（1.1）
 

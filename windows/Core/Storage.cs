@@ -73,10 +73,11 @@ public sealed class Store : IDisposable
         using var r=c.ExecuteReader();
         while(r.Read()) yield return r.GetString(0);
     }
-    internal IEnumerable<Interval> ActivityRange(DateOnly? from)
+    internal IEnumerable<Interval> ActivityRange(DateOnly? from, DateOnly? through=null)
     {
         using var c=db.CreateCommand();
-        c.CommandText="SELECT body FROM records WHERE module='activity' AND day >= $from";
+        c.CommandText="SELECT body FROM records WHERE module='activity' AND day BETWEEN $from AND $through";
+        c.Parameters.AddWithValue("$through",(through??DateOnly.MaxValue).ToString("O"));
         c.Parameters.AddWithValue("$from",(from??DateOnly.MinValue).ToString("O"));
         using var r=c.ExecuteReader();
         while(r.Read()) yield return JsonSerializer.Deserialize<Interval>(r.GetString(0))!;

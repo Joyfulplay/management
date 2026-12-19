@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/windows/">
+    <Project Path="windows/Checks/Checks.csproj" />
+    <Project Path="windows/Core/Core.csproj" />
+    <Project Path="windows/TimeFlow/TimeFlow.csproj" />
+  </Folder>
+</Solution>

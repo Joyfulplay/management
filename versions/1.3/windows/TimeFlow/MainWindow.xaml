@@ -1,0 +1,63 @@
+<Window x:Class="TimeFlow.MainWindow" Title="TimeFlow 1.3"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ <Grid x:Name="FrameBox" Background="#F5F7F7"><Viewbox Stretch="Uniform" StretchDirection="DownOnly"><Grid x:Name="Root" RequestedTheme="Light" Background="#F5F7F7" ColumnDefinitions="Auto,*">
+  <Grid x:Name="Rail" Width="184" Background="#FDFEFE" Padding="16,30,16,20" RowDefinitions="Auto,*,Auto">
+   <StackPanel Orientation="Horizontal" Spacing="10" Margin="10,0,0,36">
+    <Border Background="#14786E" Width="35" Height="35" CornerRadius="12">
+     <FontIcon Glyph="&#xE917;" FontSize="21" Foreground="White"/>
+    </Border>
+    <TextBlock Text="TimeFlow" Foreground="#123D39" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
+   </StackPanel>
+   <StackPanel Grid.Row="1" x:Name="Menu" Spacing="7"/>
+   <StackPanel Grid.Row="2" Spacing="8">
+    <Button x:Name="Mode" Click="ChangeMode" HorizontalAlignment="Stretch" CornerRadius="8" Padding="8,8"/>
+    <StackPanel x:Name="Footer"/>
+    <StackPanel Orientation="Horizontal" Spacing="9" Margin="14,8,0,2">
+     <Ellipse Fill="#30A58A" Width="7" Height="7"/>
+     <TextBlock x:Name="Status" FontSize="12" Foreground="#526C69" Text="仅保存在本机"/>
+    </StackPanel>
+   </StackPanel>
+  </Grid>
+  <ScrollViewer Grid.Column="1" x:Name="Scroll" HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled">
+   <StackPanel x:Name="Body" Margin="30,23,30,26" Spacing="18" MinWidth="650" MaxWidth="1150">
+    <Grid>
+     <TextBlock x:Name="Heading" FontSize="26" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="#162F32"/>
+     <StackPanel x:Name="Dates" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
+      <Button Content="&#xE76B;" FontFamily="Segoe Fluent Icons" FontSize="12" Click="Prev" ToolTipService.ToolTip="前一天"/>
+      <CalendarDatePicker x:Name="Picker" DateChanged="Pick" DateFormat="{}{year.full} / {month.integer(2)} / {day.integer(2)}" MinWidth="158" Width="158"/>
+      <Button x:Name="NextButton" Content="&#xE76C;" FontFamily="Segoe Fluent Icons" FontSize="12" Click="Next" ToolTipService.ToolTip="后一天"/>
+      <Button Content="今天" Click="TodayClick"/>
+     </StackPanel>
+    </Grid>
+    <InfoBar x:Name="Info" IsOpen="False" Severity="Informational"/>
+    <Grid x:Name="Hero" Height="166" CornerRadius="17" Background="#DAEFEB">
+     <Viewbox Stretch="Fill">
+      <Canvas Width="900" Height="166">
+       <Rectangle Width="900" Height="166">
+        <Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,0.4">
+         <GradientStop Color="#D9F0EB"/><GradientStop Offset=".55" Color="#E6F3E9"/><GradientStop Offset="1" Color="#FFEDD4"/>
+        </LinearGradientBrush></Rectangle.Fill>
+       </Rectangle>
+       <Ellipse Canvas.Left="689" Canvas.Top="22" Width="67" Height="67" Fill="#FFB783"/>
+       <Path Fill="#AFD6C9" Data="M300,166 C440,156 464,76 566,94 S699,114 771,75 Q843,38 900,56 L900,166Z"/>
+       <Path Fill="#7FBAAF" Data="M425,166 Q490,94 631,111 C749,128 799,50 900,77 L900,166Z"/>
+       <Path Fill="#EAF5E7" Data="M580,166 Q616,142 718,135 Q751,131 674,116 Q785,128 749,140 L651,166Z"/>
+       <Path Fill="#489B91" Data="M360,166 C527,160 505,109 720,166Z M664,166 Q797,135 900,81 L900,166Z"/>
+       <Path Fill="#216D66" Data="M733,166 Q836,122 900,135 L900,166Z M811,149 L825,117 818,120 829,95 839,120 833,117 847,149Z M851,142 L864,109 858,112 871,77 884,112 878,109 892,142Z M790,153 L801,124 813,153Z"/>
+       <Path Stroke="#376E66" StrokeThickness="1.8" Data="M571,48 q7,-2 13,5 q2,-7 11,-9 M606,32 q6,0 9,4 q3,-6 9,-6 M621,63 q5,-1 9,4 q2,-5 8,-6"/>
+      </Canvas>
+     </Viewbox>
+     <StackPanel Margin="25,19,0,0" Spacing="4" HorizontalAlignment="Left">
+      <TextBlock x:Name="Caption" Foreground="#316860" FontSize="14"/>
+      <TextBlock x:Name="Total" FontSize="35" FontWeight="SemiBold" Foreground="#103F39"/>
+      <StackPanel x:Name="HeroActions" Orientation="Horizontal" Spacing="10" Margin="0,9,0,0"/>
+     </StackPanel>
+    </Grid>
+    <StackPanel x:Name="ContentArea" Spacing="17"/>
+   </StackPanel>
+  </ScrollViewer>
+ </Grid>
+</Viewbox></Grid></Window>
+
+

@@ -20,6 +20,25 @@ try
     focus.Finish(start.AddHours(1));
     Check(focus.Log.On(day).Single().Seconds==600 && focus.Log.On(day.AddDays(1)).Single().Seconds==1200,"split midnight and cap duration");
     Check(new Focus(reopened).Current==null,"finished state");
+    using var sample=new Store(":memory:");
+    var history=new History(sample,"activity");
+    DateTimeOffset midnight=new DateTime(2026,2,1);
+    history.Record(new("overnight","Code",midnight.AddMinutes(-10),midnight.AddMinutes(10)));
+    history.Record(new("return","CODE",midnight.AddHours(11.5),midnight.AddHours(12.5)));
+    history.Record(new("other","Edge",midnight.AddHours(10),midnight.AddHours(11)));
+    history.Record(new("previous","Code",midnight.AddMonths(-2),midnight.AddMonths(-2).AddHours(1)));
+    var profiles=new Catalog(sample);
+    var feb=new DateOnly(2026,2,1);
+    var report=profiles.Annual(feb).First();
+    Check(report.App.Process.Equals("Code",StringComparison.OrdinalIgnoreCase) && report.Count==2 &&
+        report.Days==2 && report.Seconds==4800 && report.Last==midnight.AddHours(12.5),"annual sessions and active days");
+    Check(report.Months[0]==600 && report.Months[1]==4200 && report.Weekdays[5]==600 &&
+        report.Weekdays[6]==4200 && report.Periods.SequenceEqual(new double[]{600,0,1800,1800,0,600}),"split month, weekday and time slots");
+    Check(profiles.Annual(feb.AddDays(-1)).Single().Seconds==600 && profiles.Annual(new(2024,12,31)).Count==0 &&
+        profiles.Summary(new(2026,1,1)).Sum(x=>x.Count)==3,"year boundaries and midnight deduplication");
+    profiles.Edit(["Code"],p=>p with {Policy=Recording.Excluded});
+    profiles.Edit(["Edge"],p=>p with {Policy=Recording.Blocked});
+    Check(profiles.Annual(feb).Count==0,"annual policy filters");
     var fake=new Fake();
     try{await reopened.PushAsync(fake,default);}catch(IOException){}
     fake.Fail=false;
