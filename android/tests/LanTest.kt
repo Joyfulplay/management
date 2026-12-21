@@ -2,6 +2,7 @@ package local.timeflow
 import org.json.*
 import java.time.LocalDate
 fun main(){
+    dailyChecks()
     val code=readLine()!!
     val db=JSONObject()
     val model=Model(db)
@@ -11,11 +12,14 @@ fun main(){
     val task=obj("Id" to uid(),"Title" to "计划","Project" to "周报","Count" to 2,"Minutes" to 25,"Targets" to "","Done" to false)
     db.add("Tasks",task)
     val today=LocalDate.now().toString()
-    db.put("phoneDay",obj(today to obj("Day" to today,"Apps" to obj("app" to 3000))))
+    task.put("Today",today)
+    db.put("phoneDay",obj(today to obj("Day" to today,"Apps" to obj("app" to 3000),
+        "Screen" to obj("InteractiveMs" to 3900,"Wakes" to 3,"Dismissals" to 2,"Partial" to false))))
     val replica=Replica(db)
     fun sync(key:String=code)=Lan.sync("127.0.0.1",key,replica.snapshot(),true)
     check(runCatching{sync("0".repeat(32))}.isFailure)
-    check(replica.apply(sync())==3)
+    check(replica.apply(sync())==4)
+    check(db.rows("Tasks").single{it.optString("Title")=="电脑计划"}.getString("Today")==today)
     check(db.rows("Notes").single().getString("Body")=="来自电脑")
     check(db.optInt("every")==6)
     val note=db.rows("Notes").first()

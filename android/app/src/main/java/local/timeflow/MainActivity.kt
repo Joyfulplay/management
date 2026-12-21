@@ -17,12 +17,16 @@ import java.util.Locale
 
 class Reminder:BroadcastReceiver(){
     override fun onReceive(c:Context,i:Intent){
-        val clock=JSONObject(c.getSharedPreferences("flow",0).getString("state","{}")!!).optJSONObject("clock")?:return
+        val state=JSONObject(c.getSharedPreferences("flow",0).getString("state","{}")!!)
+        val clock=state.optJSONObject("clock")?:return
+        if(!state.optBoolean("notify",true))return
         if(!clock.isNull("Held")||clock.ms("Due")>System.currentTimeMillis())return
         val mgr=c.getSystemService(NotificationManager::class.java)
         mgr.createNotificationChannel(NotificationChannel("timer","计时提醒",NotificationManager.IMPORTANCE_DEFAULT))
         val open=PendingIntent.getActivity(c,0,Intent(c,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE)
-        val quiet=!JSONObject(c.getSharedPreferences("flow",0).getString("state","{}")!!).optBoolean("sound",true)
+        mgr.cancel(42)
+        TodayWidget.update(c,state)
+        val quiet=!state.optBoolean("sound",true)
         mgr.createNotificationChannel(NotificationChannel("quiet","静音提醒",NotificationManager.IMPORTANCE_LOW))
         val n=Notification.Builder(c,if(quiet)"quiet" else "timer").setContentTitle("TimeFlow")
             .setContentText(if(clock.optBoolean("Rest"))"休息结束" else "本轮完成，休息一下吧")
@@ -54,6 +58,7 @@ class MainActivity:Activity(){
     private var statusLine:TextView?=null
     private val prefs get()=getSharedPreferences("pair",0)
     private fun persist(){
+        wireCache=null
         getSharedPreferences("flow",0).edit().putString("state",db.toString()).apply()
     }
     private fun goalFor(date:LocalDate):Int{
@@ -61,6 +66,105 @@ class MainActivity:Activity(){
         val id=map.keys().asSequence().filter{it<=date.toString()}.maxOrNull()?:return db.optInt("goal",100)
         return map.getJSONObject(id).optInt("Minutes",100)
     }
+    private var generation=0
+    private val workQueue=java.util.concurrent.Executors.newSingleThreadExecutor()
+    private var lastStatsRefresh=0L
+    private var lastFullDate:LocalDate?=null
+    private var recentKey=""
+    private var wireCache:String?=null
+    private var wireDate=""
+    private data class UsageView(val date:LocalDate,val items:List<Piece>,val screen:ScreenDay,val loaded:Long)
+    private var cachedView:UsageView?=null
+    private fun dayData(next:(UsageView)->Unit){
+        val date=day
+        val cached=cachedView
+        if(cached!=null&&cached.date==date&&SystemClock.elapsedRealtime()-cached.loaded<30000){
+            next(cached);return
+        }
+        val token=generation
+        val pending=label("正在读取系统记录…")
+        val keep=db.optBoolean("keepHistory")
+        val since=db.optLong("archiveFrom")
+        workQueue.execute{
+            val result=runCatching{
+                val start=midnight(date)
+                val end=minOf(midnight(date.plusDays(1)),now)
+                val screen=ScreenDay(start,end)
+                val live=usagePieces(start,end,screen)
+                val items=if(!keep)live else UsageArchive(applicationContext).use{store->
+                    val cutoff=store.cutoff()
+                    store.read(start,minOf(cutoff,end))+live.mapNotNull{it.clip(maxOf(start,cutoff,since),end)}
+                }
+                UsageView(date,items,screen.finish(),SystemClock.elapsedRealtime())
+            }
+            handler.post{
+                if(token!=generation||isDestroyed||!canReadApps())return@post
+                result.onSuccess{
+                    pending.visibility=View.GONE
+                    cachedView=it
+                    next(it)
+                }.onFailure{pending.text="暂时无法读取。请解锁设备并检查使用情况权限。"}
+            }
+        }
+    }
+    private fun screenSummary(s:ScreenDay){
+        if(Build.VERSION.SDK_INT<28||!s.seen){
+            label("系统未提供这一天的屏幕事件，无法计算交互时长。",13);return
+        }
+        label("交互亮屏 "+duration(s.interactiveMs)+"   ·   点亮 "+s.wakes+" 次",18)
+        label("锁屏隐藏 "+s.dismissals+" 次"+if(s.partial)"  ·  起始事件缺失，时长仅含已知区间" else "",14)
+        label("来源为安卓系统事件，包含锁屏交互。锁屏隐藏不一定是主动解锁。",12)
+    }
+    private fun devicePanel(){
+        label("澎湃 OS 与安卓系统",19)
+        val details=label("正在检查本机能力…")
+        val token=generation
+        workQueue.execute{
+            val message=runCatching{Hyper.inspect(this)}.getOrDefault("无法读取系统状态")
+            handler.post{if(generation==token)details.text=message}
+        }
+        fun open(intent:Intent){
+            runCatching{startActivity(intent)}.onFailure{toast("当前系统不支持此入口，请从系统设置打开。")}
+        }
+        val controls=row()
+        val uri=android.net.Uri.parse("package:"+packageName)
+        button("使用情况",controls){open(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))}
+        button("通知设置",controls){open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,packageName))}
+        button("应用与省电",controls){open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,uri))}
+        if(Build.VERSION.SDK_INT>=31&&!getSystemService(AlarmManager::class.java).canScheduleExactAlarms())
+            button("允许更准时的到期提醒"){open(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,uri))}
+        if(Hyper.needsNetwork(this))button("授权局域网连接"){requestPermissions(arrayOf(Hyper.lan),43)}
+        val share=CheckBox(this).apply{text="将每日亮屏和锁屏隐藏汇总同步到电脑";isChecked=db.optBoolean("shareScreen")}
+        body.addView(share)
+        share.setOnCheckedChangeListener{_,on->
+            db.put("shareScreen",on)
+            val days=db.optJSONObject("phoneDay")
+            if(!on)days?.keys()?.forEach{days.optJSONObject(it)?.remove("Screen")}
+            lastStatsRefresh=0;persist()
+        }
+        label("关闭后停止发送新指标。普通倒计时使用系统通知，不需要小米账号。",13)
+    }
+    override fun onDestroy(){workQueue.shutdownNow();super.onDestroy()}
+    override fun onNewIntent(intent:Intent){
+        super.onNewIntent(intent)
+        if(intent.action=="local.timeflow.TIMER"){tab=0;render()}
+    }
+    override fun onRequestPermissionsResult(code:Int,permissions:Array<out String>,grants:IntArray){
+        super.onRequestPermissionsResult(code,permissions,grants)
+        if(code==43){nextSync=0;render()}
+        if(code==42&&grants.firstOrNull()==0)save()
+    }
+    private fun todayPlan(){
+        val tasks=db.rows("Tasks").filter{!it.optBoolean("Done")&&it.optString("Today")==today.toString()}
+        if(tasks.isEmpty())return
+        label("我的一天 · 待办 "+tasks.size,19)
+        for(item in tasks.take(5)){
+            button(item.getString("Title")+"    "+item.getInt("Minutes")+" 分钟"){
+                start(item.getString("Title"),item.getInt("Minutes"),item.key)
+            }
+        }
+    }
+
     private fun syncPanel(){
         label("局域网自动同步",19)
         val paired=prefs.contains("key")
@@ -79,6 +183,7 @@ class MainActivity:Activity(){
                 if(!key.matches(Regex("[a-fA-F0-9]{32}"))||addr.isNotBlank()&&!Lan.localIp(addr))toast("配对码或局域网地址格式不正确")
                 else {
                     prefs.edit().putString("key",key).putString("host",addr).apply()
+                    if(Hyper.needsNetwork(this))requestPermissions(arrayOf(Hyper.lan),43)
                     nextSync=0;render();attemptSync()
                 }
             }
@@ -87,16 +192,24 @@ class MainActivity:Activity(){
     private fun attemptSync(){
         if(!resumed||busy||SystemClock.elapsedRealtime()<nextSync)return
         val code=prefs.getString("key",null)?:return
+        if(Hyper.needsNetwork(this)){
+            statusLine?.text="等待局域网授权";nextSync=SystemClock.elapsedRealtime()+5000;return
+        }
         val fixed=prefs.getString("host","").orEmpty()
         val cached=lastHost
         busy=true
         val snapshot=try{
             db.optJSONObject("phoneDay")?.let{map->map.keys().asSequence().toList().filter{it<today.minusDays(6).toString()}.forEach{map.remove(it)}}
             if(!canReadApps()||db.optBoolean("trackingOff"))db.remove("phoneDay")
-            val data=Replica(db).snapshot().toString()
-            persist()
-            data
+            val id=today.toString()+"-"+canReadApps()
+            if(wireDate!=id)wireCache=null
+            wireCache?:Replica(db).snapshot().toString().also{payload->
+                persist();wireCache=payload;wireDate=id
+            }
         }catch(e:Exception){busy=false;nextSync=SystemClock.elapsedRealtime()+30000;return}
+        val shareScreen=db.optBoolean("shareScreen")
+        val fullRefresh=lastStatsRefresh==0L||lastFullDate!=today
+        val refresh=fullRefresh||SystemClock.elapsedRealtime()-lastStatsRefresh>=60000L
         val settings=JSONObject().apply{
             for(k in listOf("appRules","profiles","trackingOff"))put(k,db.opt(k))
         }.toString()
@@ -105,16 +218,27 @@ class MainActivity:Activity(){
                 val state=JSONObject(snapshot)
                 val rules=JSONObject(settings)
                 val days=JSONObject()
-                if(canReadApps()&&!rules.optBoolean("trackingOff")){
-                    val start=today.minusDays(6)
-                    val events=usagePieces(midnight(start),now)
-                    for(i in 0..6){
+                if(canReadApps()&&!rules.optBoolean("trackingOff")&&(refresh||settings!=recentKey)){
+                    val currentDay=today
+                    val n=if(recentKey!=settings||fullRefresh)7 else 1
+                    val start=currentDay.minusDays(n-1L)
+                    val end=now
+                    val screens=List(n){i->
                         val date=start.plusDays(i.toLong())
-                        val items=events.mapNotNull{it.clip(midnight(date),midnight(date.plusDays(1)))}
-                            .filter{included(rules,it.title)}
+                        ScreenDay(midnight(date),minOf(end,midnight(date.plusDays(1))))
+                    }
+                    val events=usagePieces(midnight(start),end,*screens.toTypedArray())
+                    for(i in 0 until n){
+                        val date=start.plusDays(i.toLong())
+                        val a=midnight(date);val b=midnight(date.plusDays(1))
+                        val items=events.mapNotNull{it.clip(a,b)}.filter{included(rules,it.title)}
                         val totals=JSONObject()
                         for((pkg,parts) in items.groupBy{it.title}.toSortedMap())totals.put(pkg,parts.sumOf{it.length})
-                        days.put(date.toString(),obj("Day" to date.toString(),"Apps" to totals))
+                        val info=obj("Day" to date.toString(),"Apps" to totals)
+                        val screen=screens[i].finish()
+                        if(shareScreen&&screen.seen)info.put("Screen",obj("InteractiveMs" to screen.interactiveMs,
+                            "Wakes" to screen.wakes,"Dismissals" to screen.dismissals,"Partial" to screen.partial))
+                        days.put(date.toString(),info)
                     }
                 }
                 var host=fixed.ifBlank{cached}
@@ -135,18 +259,23 @@ class MainActivity:Activity(){
                 syncStatus=try{
                     val (host,reply,days)=result.getOrThrow()
                     lastHost=host
-                    val count=Replica(db).apply(reply)
+                    val count=if(reply.getJSONObject("Rows").length()==0)0 else Replica(db).apply(reply)
+                    if(days.length()>0&&shareScreen==db.optBoolean("shareScreen")){
+                        lastStatsRefresh=SystemClock.elapsedRealtime();recentKey=settings;lastFullDate=today
+                    }
                     val old=db.optJSONObject("phoneDay")?:JSONObject()
                     days.keys().forEach{old.put(it,days.getJSONObject(it))}
                     if(canReadApps()&&!db.optBoolean("trackingOff")){
                         old.keys().asSequence().toList().forEach{key->
+                            if(!db.optBoolean("shareScreen"))old.getJSONObject(key).remove("Screen")
                             val apps=old.getJSONObject(key).getJSONObject("Apps")
                             apps.keys().asSequence().toList().filter{!included(db,it)}.forEach{apps.remove(it)}
                         }
                         db.put("phoneDay",old)
                     }
-                    persist()
+                    if(count>0||days.length()>0)persist()
                     if(count>0){
+                        TodayWidget.update(this,db)
                         if(tab==2||tab==4||tab==6||tab==3&&reply.getJSONObject("Rows").keys().asSequence().any{it.startsWith("diary/")})render() else toast("已收到 $count 条更新，切换页面查看")
                     }
                     "已连接 $host · "+time(now)+" · 收到 $count，发送 "+reply.optInt("Sent")
@@ -189,15 +318,16 @@ class MainActivity:Activity(){
     }
 
     private fun canReadApps()=getSystemService(AppOpsManager::class.java).checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS,android.os.Process.myUid(),packageName)==AppOpsManager.MODE_ALLOWED
-    private fun usagePieces(start:Long,end:Long):List<Piece>{
+    private fun usagePieces(start:Long,end:Long,vararg screens:ScreenDay):List<Piece>{
         val events=getSystemService(UsageStatsManager::class.java).queryEvents(start-86400000,end)?:return emptyList()
         val e=UsageEvents.Event()
         val pieces=mutableListOf<Piece>()
         var current="";var since=start
         while(events.hasNextEvent()){
             events.getNextEvent(e)
+            if(e.eventType in 15..18||e.eventType==26||e.eventType==27)for(screen in screens)screen.event(e.timeStamp,e.eventType)
             val pkg=e.packageName.orEmpty()
-            if(e.eventType==1||e.eventType==15||e.eventType==26||(e.eventType==2&&current==pkg)){
+            if(e.eventType==1||e.eventType==16||e.eventType==26||e.eventType==27||(e.eventType==2&&current==pkg)){
                 if(current.isNotBlank()&&e.timeStamp>since)pieces.add(Piece(since,e.timeStamp,current))
                 current=if(e.eventType==1)pkg else ""
                 since=maxOf(e.timeStamp,start)
@@ -219,14 +349,23 @@ class MainActivity:Activity(){
     }
 
     private fun save(){
+        wireCache=null
         getSharedPreferences("flow",0).edit().putString("state",db.toString()).apply()
+        TodayWidget.update(this,db)
         val alarm=getSystemService(AlarmManager::class.java)
         val pending=PendingIntent.getBroadcast(this,0,Intent(this,Reminder::class.java),PendingIntent.FLAG_IMMUTABLE)
         alarm.cancel(pending)
-        model.current?.let{if(it.isNull("Held")&&db.optBoolean("notify",true))alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,it.ms("Due"),pending)}
+        val t=model.current?.takeIf{it.isNull("Held")&&db.optBoolean("notify",true)}
+        Hyper.timer(this,t)
+        if(t!=null){
+            val due=t.ms("Due")
+            val exact=Build.VERSION.SDK_INT<31||alarm.canScheduleExactAlarms()
+            if(!exact||runCatching{alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,due,pending)}.isFailure)
+                alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,due,pending)
+        }
     }
     private fun change(block:()->Unit){
-        block();Replica(db).snapshot();save();render()
+        block();wireCache=null;cachedView=null;Replica(db).snapshot();save();render()
     }
     private val tick=object:Runnable{
         override fun run(){
@@ -243,7 +382,7 @@ class MainActivity:Activity(){
             }
             archive()
             attemptSync()
-            handler.postDelayed(this,500)
+            handler.postDelayed(this,if(model.current!=null)1000L else 3000L)
         }
     }
     override fun onCreate(state:Bundle?){
@@ -255,7 +394,11 @@ class MainActivity:Activity(){
     override fun onSaveInstanceState(out:Bundle){
         out.putInt("tab",tab);out.putString("day",day.toString());super.onSaveInstanceState(out)
     }
-    override fun onResume(){super.onResume();resumed=true;nextSync=0;tick.run();if(tab==4)render()}
+    override fun onResume(){
+        super.onResume();resumed=true;nextSync=0;tick.run()
+        if(tab==4||tab==5||tab==6)render()
+        if(model.current!=null)save()
+    }
     override fun onPause(){handler.removeCallbacks(saveDraft);persist();resumed=false;handler.removeCallbacks(tick);super.onPause()}
     private fun box(horizontal:Boolean=false)=LinearLayout(this).apply{orientation=if(horizontal)0 else 1}
     private fun label(s:String,size:Int=15,parent:LinearLayout=body)=TextView(this).apply{
@@ -280,18 +423,25 @@ class MainActivity:Activity(){
     }
     private fun EditText.num(default:Int,max:Int=180)=text.toString().toIntOrNull()?.coerceIn(1,max)?:default
     private fun render(){
+        generation++
         clock=null
         val root=box()
         root.setBackgroundColor(Color.rgb(245,249,248))
         root.setOnApplyWindowInsetsListener{v,i->
-            v.setPadding(dp(12),i.systemWindowInsetTop+dp(6),dp(12),i.systemWindowInsetBottom);i
+            val gutter=maxOf(dp(12),(v.width-dp(820))/2)
+            if(Build.VERSION.SDK_INT>=30){
+                val safe=i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
+                v.setPadding(gutter+safe.left,safe.top+dp(6),gutter+safe.right,safe.bottom)
+            }else v.setPadding(gutter,i.systemWindowInsetTop+dp(6),gutter,i.systemWindowInsetBottom)
+            i
         }
         val titles=listOf("专注","任务","统计","日记","应用","设置","概览")
         label("TimeFlow   /   "+titles[tab],22,root)
-        val menu=box(true); root.addView(menu)
+        val compact=resources.configuration.screenWidthDp<380||resources.configuration.fontScale>1.15f
+        val menu=if(compact)row(root)else box(true).also{root.addView(it)}
         titles.forEachIndexed{i,s->button(s,menu,tab==i){tab=i;render()}.apply{
-            minWidth=0; minimumWidth=0; setPadding(0,dp(7),0,dp(7))
-            layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(3,6,3,6)}
+            minWidth=dp(48);minimumWidth=dp(48);setPadding(0,dp(7),0,dp(7))
+            layoutParams=LinearLayout.LayoutParams(if(compact)dp(68)else 0,-2,if(compact)0f else 1f).apply{setMargins(3,6,3,6)}
         }}
         body=box()
         root.addView(ScrollView(this).apply{addView(body)},LinearLayout.LayoutParams(-1,0,1f))
@@ -324,6 +474,7 @@ class MainActivity:Activity(){
                 button("休息 "+model.restLength+" 分钟",line,true){change{model.breakTime(now,false)}}
                 button("跳过",line){change{model.breakTime(now,true)}}
             }
+            todayPlan()
             val title=field("本轮打算做什么？")
             val n=field("分钟","25",true)
             val line=row()
@@ -350,6 +501,8 @@ class MainActivity:Activity(){
         }
     }
     private fun tasks(){
+        todayPlan()
+        label("全部任务",19)
         val title=field("任务名称");val proj=field("项目");val targets=field("目标应用包名，逗号分隔")
         label("每轮分钟 / 预计轮数")
         val mins=field("每轮分钟","25",true);val count=field("预计轮数","3",true)
@@ -360,13 +513,17 @@ class MainActivity:Activity(){
             }
         }
         val groups=work().groupBy{it.timer.optString("TaskId")}
-        for(t in db.rows("Tasks").sortedBy{it.optBoolean("Done")}){
+        for(t in db.rows("Tasks").sortedWith(compareBy({it.optBoolean("Done")},{it.optString("Today")!=today.toString()}))){
             val history=groups[t.key].orEmpty()
             label(t.optString("Project")+"  "+t.getString("Title"),18)
             label("完成 "+history.count{it.optBoolean("Completed")}+"/"+t.getInt("Count")+" 轮 · "+duration(history.sumOf{it.net()}))
             val line=row()
             label("预计 "+(t.getInt("Minutes")*t.getInt("Count"))+" 分钟")
             if(!t.optBoolean("Done"))button("开始",line,true){start(t.getString("Title"),t.getInt("Minutes"),t.key)}
+            val chosen=t.optString("Today")==today.toString()
+            if(!t.optBoolean("Done"))button(if(chosen)"移出今天" else "加入今天",line,chosen){change{
+                if(chosen)t.remove("Today")else t.put("Today",today.toString())
+            }}
             button(if(t.optBoolean("Done"))"重新打开" else "标记完成",line){change{t.put("Done",!t.optBoolean("Done"))}}
         }
     }
@@ -386,6 +543,7 @@ class MainActivity:Activity(){
             override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
             override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){}
             override fun afterTextChanged(text:android.text.Editable?){
+                wireCache=null
                 val body=text.toString()
                 val existing=db.rows("Notes").find{it.key==id}
                 if(existing==null&&body.isBlank())return
@@ -677,14 +835,19 @@ class MainActivity:Activity(){
     }
     private fun overview(){
         val from=midnight(day);val until=midnight(day.plusDays(1))
-        label(day.toString()+"  ·  今日回顾",20)
+        label(day.toString()+"  ·  每日回顾",20)
         label(recap(from,until),18)
         label("每日目标 "+goalFor(day)+" 分钟")
         button("开始专注",active=true){tab=0;render()}
         desktop()
+        if(canReadApps()&&!db.optBoolean("trackingOff"))dayData{view->
+            screenSummary(view.screen)
+            overviewItems(from,until,view.items.filter{included(db,it.title)})
+        }else overviewItems(from,until,emptyList())
+    }
+    private fun overviewItems(from:Long,until:Long,usage:List<Piece>){
         val all=mutableListOf<Piece>()
-        if(canReadApps()&&!db.optBoolean("trackingOff")){
-            val usage=history(from,minOf(now,until)).filter{included(db,it.title)}
+        if(usage.isNotEmpty()){
             label("手机使用 "+duration(usage.sumOf{it.length}),18)
             usage.groupBy{category(it.title,it.start).substringBefore(" / ")}.forEach{(k,v)->label(k+"  "+duration(v.sumOf{it.length}))}
             all.addAll(usage.map{it.copy(title=displayName(it.title))})
@@ -749,7 +912,12 @@ class MainActivity:Activity(){
         val permission=getSystemService(AppOpsManager::class.java).checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS,android.os.Process.myUid(),packageName)
         if(permission!=AppOpsManager.MODE_ALLOWED){label("尚未授权");return}
         val start=midnight(day);val end=minOf(now,midnight(day.plusDays(1)))
-        val pieces=history(start,end)
+        dayData{view->
+            screenSummary(view.screen)
+            appDetails(start,end,view.items)
+        }
+    }
+    private fun appDetails(start:Long,end:Long,pieces:List<Piece>){
         val config=db.optJSONObject("profiles")?:JSONObject().also{db.put("profiles",it)}
         button(if(db.optBoolean("keepHistory"))"关闭本地历史归档" else "开启本地历史归档（从现在开始）"){
             change{db.put("keepHistory",!db.optBoolean("keepHistory")).put("archiveFrom",now);nextArchive=0}
@@ -759,42 +927,36 @@ class MainActivity:Activity(){
         button("批量归类与标签",controls){manageApps(pieces.map{it.title}+rules().keys().asSequence().toList()+config.keys().asSequence().toList())}
         button(if(db.optBoolean("autoClass",true))"关闭自动分类" else "开启自动分类",controls){change{db.put("autoClass",!db.optBoolean("autoClass",true))}}
         val visible=pieces.filter{included(db,it.title)}
-        val focus=work().flatMap{it.pieces()}.mapNotNull{it.clip(start,end)}
+        val sessions=work().filter{it.ms("End")>start&&it.timer.ms("Start")<end}
         val year=day.withDayOfYear(1)
         button("系统年度使用汇总 · "+year.year){
+            val token=generation
+            val profiles=JSONObject().put("appRules",rules()).put("profiles",config).toString()
+            workQueue.execute{
+            val state=JSONObject(profiles)
             val manager=getSystemService(UsageStatsManager::class.java)
-            val result=manager.queryUsageStats(UsageStatsManager.INTERVAL_MONTHLY,midnight(year),minOf(now,midnight(year.plusYears(1)))).orEmpty()
-                .filter{included(db,it.packageName) && it.totalTimeInForeground>0}
+            val result=runCatching{manager.queryUsageStats(UsageStatsManager.INTERVAL_MONTHLY,midnight(year),minOf(now,midnight(year.plusYears(1))))}.getOrNull().orEmpty()
+                .filter{included(state,it.packageName) && it.totalTimeInForeground>0}
                 .groupBy{it.packageName}.mapValues{(_,v)->v.sumOf{it.totalTimeInForeground}}
                 .entries.sortedByDescending{it.value}
             val lines=result.map{it.key+"    "+duration(it.value)}.joinToString("\n\n")
+            handler.post{
+            if(token!=generation||!resumed||!canReadApps())return@post
             AlertDialog.Builder(this).setTitle("系统月度汇总 · "+year.year)
                 .setMessage("按系统可用月份估算，可能包含边界外时段。\n\n"+lines.ifBlank{"暂无系统数据"})
                 .setPositiveButton("关闭",null).show()
-        }
-        val tasks=db.rows("Tasks").associateBy{it.key}
-        var targetMs=0L
-        var configuredMs=0L
-        var observed=0L
-        var switches=0
-        for(r in work()){
-            val targets=tasks[r.timer.optString("TaskId")]?.optString("Targets").orEmpty()
-                .split(',', '，').map{it.trim()}.filter{it.isNotBlank()}
-            for(p in r.pieces()){
-                val clip=p.clip(start,end)?:continue
-                var last:Piece?=null
-                for(a in visible){
-                    val overlap=a.clip(clip.start,clip.end)?:continue
-                    if(last!=null && last.end==overlap.start && last.title!=overlap.title)switches++
-                    last=overlap
-                    observed+=overlap.length
-                    if(targets.isNotEmpty())configuredMs+=overlap.length
-                    if(overlap.title in targets)targetMs+=overlap.length
-                }
+            }
             }
         }
+        val tasks=db.rows("Tasks").associateBy{it.key}
+        val spans=sessions.flatMap{r->
+            val allowed=tasks[r.timer.optString("TaskId")]?.optString("Targets").orEmpty()
+                .split(',', '，').map{it.trim()}.filter{it.isNotBlank()}.toSet()
+            r.pieces().mapNotNull{it.clip(start,end)?.let{p->FocusSpan(p,allowed)}}
+        }
+        val stats=Coverage().apply{add(spans,visible)}
         fun percent(a:Long,b:Long)=if(b==0L)"—" else (100*a/b).toString()+"%"
-        label("专注覆盖 "+percent(observed,focus.sumOf{it.length})+" · 目标占比 "+percent(targetMs,configuredMs)+" · 切换 "+switches+" 次")
+        label("专注覆盖 "+percent(stats.observed,stats.total)+" · 目标占比 "+percent(stats.targetMs,stats.configuredMs)+" · 切换 "+stats.switches+" 次")
         val groups=visible.groupBy{it.title}
         label("可见使用 "+duration(visible.sumOf{it.length}),19)
         val classified=visible.filter{category(it.title,it.start)!="未分类"}.sumOf{it.length}
@@ -805,7 +967,7 @@ class MainActivity:Activity(){
         }
         label("应用排行 · 点击查看年度明细和分类")
         for((pkg,items) in groups.entries.sortedByDescending{it.value.sumOf{p->p.length}}){
-            val inside=items.sumOf{a->focus.sumOf{it.clip(a.start,a.end)?.length?:0L}}
+            val inside=stats.byPackage[pkg]?:0L
             button(displayName(pkg)+"  "+category(pkg,items.last().start)+"\n"+duration(items.sumOf{it.length})+" · ${items.size} 次 · 专注内 "+duration(inside)){
                 details(pkg)
             }
@@ -814,6 +976,7 @@ class MainActivity:Activity(){
         visible.takeLast(100).reversed().forEach{label(time(it.start)+"  "+it.title+" · "+duration(it.length))}
     }
     private fun settings(){
+        devicePanel()
         syncPanel()
         val fields=listOf(Triple("goal","每日目标（分钟）",100),Triple("short","短休（分钟）",5),Triple("long","长休（分钟）",15),Triple("every","每几轮长休",4))
         val values=fields.map{(k,s,n)->label(s);field(s,(if(k=="goal")goalFor(today) else db.optInt(k,n)).toString(),true)}
@@ -864,10 +1027,3 @@ class MainActivity:Activity(){
         }catch(_:Exception){toast("操作失败，请检查文件、大小或权限并重试")}
     }
 }
-
-
-
-
-
-
-

@@ -1,19 +1,25 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" android:versionCode="10501" android:versionName="1.5.1">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" android:versionCode="10502" android:versionName="1.5.2">
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
-    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="37"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"/>
-    <application android:label="TimeFlow" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:allowBackup="false" android:icon="@drawable/clock_icon">
-        <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK"/>
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS"/>
+    <queries><provider android:authorities="miui.statusbar.notification.public"/></queries>
+    <application android:resizeableActivity="true" android:label="TimeFlow" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:allowBackup="false" android:icon="@drawable/clock_icon">
+        <activity android:launchMode="singleTop" android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
         <receiver android:name=".Reminder" android:exported="false"/>
+        <receiver android:name=".TodayWidget" android:label="TimeFlow · 我的一天" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/today_provider"/>
+            <meta-data android:name="miuiWidget" android:value="true"/>
+        </receiver>
     </application>
 </manifest>
-
-
-

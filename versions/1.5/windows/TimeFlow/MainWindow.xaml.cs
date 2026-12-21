@@ -136,6 +136,9 @@ public sealed partial class MainWindow : Window
             focus.Finish(start.AddMinutes(hour==14?12:25));
             focus.Rest(start.AddMinutes(25),true);
         }
+        db.Save("phoneDay",Today.ToString("O"),Today,new UsageDay(Today.ToString("O"),new(){{"阅读",1800000}},new(2100000,8,7,false)),false);
+        var taskId=Guid.NewGuid().ToString();
+        db.Save("task",taskId,Today,new WorkItem(taskId,"整理笔记","学习",25,2,"",false,Today),false);
         diary.Save(new("demo",Today,"上午整理了读书笔记。下午想留一段完整的时间，去图书馆把剩下的两章读完。",DateTimeOffset.Now));
     }
     void Pulse()
@@ -247,7 +250,3 @@ public sealed partial class MainWindow : Window
         return seconds<60?$"{t.Seconds} 秒":seconds<3600?$"{t.Minutes} 分钟":$"{(int)t.TotalHours} 小时 {t.Minutes} 分钟";
     }
 }
-
-
-
-

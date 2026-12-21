@@ -1,7 +1,8 @@
 using System.Text.Json;
 namespace TimeFlow.Core;
 
-public record UsageDay(string Day,Dictionary<string,long> Apps);
+public record ScreenSummary(long InteractiveMs,int Wakes,int Dismissals,bool Partial);
+public record UsageDay(string Day,Dictionary<string,long> Apps,ScreenSummary? Screen=null);
 public record Delta(Dictionary<string,long> Index,Dictionary<string,JsonElement> Rows);
 public sealed partial class Store
 {
@@ -87,6 +88,7 @@ public sealed partial class Store
                     case "phoneDay":
                         var day=body.Deserialize<UsageDay>()!;
                         Require(id==day.Day&&day.Apps.Values.All(x=>x is >=0 and <=172800000));
+                        if(day.Screen is {} screen)Require(screen.InteractiveMs is >=0 and <=100800000&&screen.Wakes>=0&&screen.Dismissals>=0);
                         Save(module,id,DateOnly.ParseExact(id,"yyyy-MM-dd"),day,false);
                         break;
                     default:throw new InvalidDataException();
@@ -107,5 +109,3 @@ public sealed partial class Store
         return changed;
     }
 }
-
-

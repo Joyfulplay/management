@@ -23,10 +23,14 @@ public sealed partial class MainWindow
                 var id=Guid.NewGuid().ToString();
                 db.Save("task",id,Today,new WorkItem(id,title.Text.Trim(),project.Text.Trim(),Value(length),Value(count),targets.Text),false);Go(2);},true)));
         var history=db.Read<Round>("round").ToLookup(r=>r.Timer.TaskId);
-        foreach(var task in items.OrderBy(x=>x.Done))
+        foreach(var task in items.OrderBy(x=>x.Done).ThenByDescending(x=>x.Today==Today))
         {
             var group=history[task.Id];
             var actions=Row(8,Btn(task.Done?"重开":"标记完成",()=>{db.Save("task",task.Id,Today,task with{Done=!task.Done},false);Go(2);}));
+            if(!task.Done)actions.Children.Add(Btn(task.Today==Today?"移出今天":"加入今天",()=>{
+                db.Save("task",task.Id,Today,task with{Today=task.Today==Today?null:Today},false);
+                Go(2);
+            }));
             if(focus.Current==null&&!task.Done)actions.Children.Add(Btn("开始",()=>Start(task.Title,task.Minutes,task.Id),true));
             panel.Children.Add(Pair(Stack(4,Text((task.Done?"✓ ":"")+task.Project+"  "+task.Title,16,"14796C",true),
                 Text($"完成 {group.Count(x=>x.Completed)}/{task.Count} 轮    实际 {Duration(group.Sum(x=>x.Seconds))} / 预计 {task.Count*task.Minutes} 分钟")),actions));

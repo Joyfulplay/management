@@ -1,6 +1,6 @@
 namespace TimeFlow.Core;
 
-public record WorkItem(string Id,string Title,string Project,int Minutes,int Count,string Targets,bool Done=false);
+public record WorkItem(string Id,string Title,string Project,int Minutes,int Count,string Targets,bool Done=false,DateOnly? Today=null);
 public record Goal(DateOnly Day,int Minutes);
 public sealed class Analysis
 {

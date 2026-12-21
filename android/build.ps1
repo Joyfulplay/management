@@ -4,7 +4,7 @@ $tools=(Resolve-Path ../out/tooling).Path
 $jdk=(Get-ChildItem $tools -Directory -Filter 'jdk-17*')[0].FullName
 $java="$jdk/bin/java.exe"
 $bt="$tools/android-15"
-$lib="$tools/android-35-ext15/android.jar"
+$lib="$tools/android-37.0/android.jar"
 $stdlib="$tools/kotlin/kotlin-stdlib-2.0.21.jar"
 function Confirm-BuildStep {if($LASTEXITCODE){throw "Build failed: $LASTEXITCODE"}}
 New-Item -ItemType Directory -Force out/dex | Out-Null
@@ -15,7 +15,7 @@ Confirm-BuildStep
 (Get-Content app/src/main/AndroidManifest.xml -Raw).Replace('<manifest ', '<manifest package="local.timeflow" ') | Set-Content out/manifest.xml -Encoding utf8
 & "$bt/aapt2.exe" compile --dir app/src/main/res -o out/resources.zip
 Confirm-BuildStep
-& "$bt/aapt2.exe" link -I ../out/tooling/android-35-ext15/android.jar --manifest out/manifest.xml -o out/base.apk out/resources.zip
+& "$bt/aapt2.exe" link -I ../out/tooling/android-37.0/android.jar --manifest out/manifest.xml -o out/base.apk out/resources.zip
 Confirm-BuildStep
 & "$jdk/bin/jar.exe" uf out/base.apk -C out/dex classes.dex
 Confirm-BuildStep
@@ -31,4 +31,3 @@ Confirm-BuildStep
 Confirm-BuildStep
 & "$bt/aapt.exe" dump badging out/TimeFlow-1.5-debug.apk
 Confirm-BuildStep
-

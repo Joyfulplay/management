@@ -1,0 +1,10 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/today_card"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical"
+    android:gravity="center_vertical" android:padding="16dp" android:background="@drawable/today_background">
+    <TextView android:id="@+id/today_heading" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="#C1EEE4" android:textSize="13sp" android:maxLines="1" android:text="TimeFlow    ·    我的一天"/>
+    <TextView android:id="@+id/today_minutes" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="#FFFFFF" android:textSize="24sp" android:textStyle="bold" android:maxLines="1" android:text="今日专注"/>
+    <TextView android:id="@+id/today_action" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="#FFDBAF" android:textSize="14sp" android:maxLines="1" android:text="打开专注  ›"/>
+</LinearLayout>

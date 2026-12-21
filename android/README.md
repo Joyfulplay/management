@@ -1,10 +1,10 @@
-# TimeFlow Android 1.5.1
+# TimeFlow Android 1.5.2
 
-Kotlin 和原生 Android Views，最低 Android 8.0、目标 API 35。使用系统通知、AlarmManager、UsageStatsManager 和 SQLite。无锁机功能。安装文件在[下载分支](https://github.com/Joyfulplay/management/tree/codex/downloads)，使用调试签名。
+Kotlin 和原生 Android Views，最低 Android 8.0、目标 API 37。使用系统通知、AlarmManager、UsageStatsManager 和 SQLite。无锁机功能。本地 1.5.2 构建使用调试签名。参见[适配和使用说明](../docs/HyperOS-1.5.2.md)。
 
 ## 操作
 
-- 在「设置」按[配对说明](../docs/LAN.md)连接 Windows 1.5.1。首次配对后应用在前台每隔约 15 秒自动检查更新。联网权限用于局域网通信。手动文件交换只作兼容和备份。
+- 在「设置」按[配对说明](../docs/LAN.md)连接 Windows 1.5.2。首次配对后应用在前台每隔约 15 秒自动检查更新。联网权限用于局域网通信。手动文件交换只作兼容和备份。
 - 「概览」按日查看手机、电脑用时、专注和日记。合并时间轴标出手机前台应用、专注和休息。电脑只提供可见应用每日汇总。
 - 「专注」支持暂停、延长、打断、提前结束、长短休和前台自动休息。Android 13 及以上可授权通知。系统节电可能导致非精确提醒延迟，重启设备后需重新打开应用核对计时。
 - 「任务」可配置项目、轮数、每轮时长和目标软件包名。安卓以包名匹配，Windows 以进程名匹配。可以在同一个目标列表写两种名称，用逗号分隔。
@@ -15,13 +15,12 @@ Kotlin 和原生 Android Views，最低 Android 8.0、目标 API 35。使用系�
 
 ## 构建与测试
 
-Android Studio 打开此目录，使用 JDK 17、Gradle 8.9、AGP 8.7.3、Kotlin 2.0.21 和 Android SDK 35。未包含 Gradle wrapper。使用本地签名构建的新 APK 只有签名相同才可直接覆盖旧版。
+Android Studio 打开此目录，使用 JDK 17、Gradle 9.3.1、AGP 9.1.1 内置 Kotlin 和 Android SDK 37.0。未包含 Gradle wrapper。使用本地签名构建的新 APK 只有签名相同才可直接覆盖旧版。
 
 本地验证使用 PowerShell 脚本 build.ps1，调用 Kotlin 编译器、D8、AAPT2、zipalign、apksigner。脚本以仓库 out/tooling 为工具目录，需准备以下内容。
 
-- jdk-17* 下解压 JDK 17，android-35-ext15 下放平台 android.jar，android-15 下解压 Build Tools 35.0.0。
+- jdk-17* 下解压 JDK 17，android-37.0 下放平台 android.jar，android-15 下解压 Build Tools 35.0.0。
 - kotlin 下放 Kotlin compiler-embeddable、stdlib、script-runtime、daemon-embeddable 2.0.21，reflect 1.6.10，trove4j 1.0.20200330，coroutines-core-jvm 1.6.4 和 annotations 13.0。
 - JVM 测试另需 org.json 20240303 保存为 json.jar。项目根目录执行 ./android/tests/verify.ps1。测试在临时库上启动 .NET 监听和 Kotlin JVM 客户端，覆盖双向传输、错误配对码、离线修改、重连去重、日记历史和软件汇总。未在安卓真机或模拟器上运行。
 
 SDK、调试密钥、测试数据库及构建缓存均不随源码分发。
-

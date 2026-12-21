@@ -11,6 +11,9 @@ public sealed partial class MainWindow
     string syncMessage="未配对";
     TextBlock? syncLabel;
     int epoch;
+    DateTimeOffset nextDesktopRefresh;
+    DateOnly lastDesktopDay;
+    CatalogState? lastCatalog;
     void StopLan(){
         epoch++;
         server?.Dispose();server=null;
@@ -36,11 +39,16 @@ public sealed partial class MainWindow
         try{
             server=new LanServer(Convert.FromHexString(secret), index=>Ui(()=>{
                 if(!Flush())throw new IOException();
-                for(int i=0;i<7;i++){
+                var refresh=lastDesktopDay!=Today||lastCatalog!=catalog.State||DateTimeOffset.UtcNow>=nextDesktopRefresh;
+                if(refresh)for(int i=0;i<7;i++){
                     var date=Today.AddDays(-i);
                     var totals=usage.On(date).Where(catalog.Included).GroupBy(a=>catalog.Get(a.Title).Name).OrderBy(g=>g.Key)
                         .ToDictionary(g=>g.Key,g=>(long)g.Sum(x=>x.Seconds*1000));
                     db.Save("desktopDay",date.ToString("O"),date,new UsageDay(date.ToString("O"),totals),false);
+                }
+                if(refresh){
+                    lastCatalog=catalog.State;lastDesktopDay=Today;
+                    nextDesktopRefresh=DateTimeOffset.UtcNow.AddMinutes(1);
                 }
                 return db.Snapshot(index);
             }), delta=>Ui(()=>{
@@ -97,10 +105,12 @@ public sealed partial class MainWindow
         var info=db.Read<UsageDay>("phoneDay",day).FirstOrDefault();
         if(info==null)return;
         var box=Stack(8,Text("安卓用时 · "+Duration(info.Apps.Values.Sum()/1000d),18,"193936",true));
+        if(info.Screen is {} s){
+            box.Children.Add(Text($"交互亮屏 {Duration(s.InteractiveMs/1000d)}    点亮 {s.Wakes} 次    锁屏隐藏 {s.Dismissals} 次",16,"14796C",true));
+            box.Children.Add(Text((s.Partial?"起始事件缺失，仅含已知区间。":"")+"来自安卓系统事件，包含锁屏交互，未与应用时长相加。",13,"536967"));
+        }
         foreach(var pair in info.Apps.OrderByDescending(x=>x.Value))
             box.Children.Add(Pair(Text(pair.Key),Text(Duration(pair.Value/1000d))));
         ContentArea.Children.Add(Card(box));
     }
 }
-
-

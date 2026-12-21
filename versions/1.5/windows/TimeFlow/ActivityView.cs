@@ -32,6 +32,17 @@ public sealed partial class MainWindow
         ContentArea.Children.Add(Pair(Card(Stack(12,title,clock,Row(8,
             Btn(focus.Current==null?"开始 25 分钟":"进行中  →",()=>{if(focus.Current==null)Start("专注",25);else Go(2);},true),
             Btn("自定义",()=>Go(2))))),Card(notes),true));
+        var selected=db.Read<WorkItem>("task").Where(t=>t.Today==day&&!t.Done).ToList();
+        if(selected.Count>0){
+            var plan=Stack(9,Pair(Text($"我的一天 · 待办 {selected.Count}",18,"14796C",true),Btn("管理任务",()=>Go(2,Today))));
+            foreach(var task in selected.Take(5)){
+                var action=Btn(focus.Current==null?"开始":"查看计时",()=>{
+                    if(focus.Current==null)Start(task.Title,task.Minutes,task.Id);else Go(2,Today);
+                });
+                plan.Children.Add(Pair(Text($"{task.Title}   ·   {task.Minutes} 分钟"),action));
+            }
+            ContentArea.Children.Add(Card(plan));
+        }
         PhoneStats();
     }
     void Timeline()
@@ -112,6 +123,3 @@ public sealed partial class MainWindow
             Text("局域网同步可在上方开启，不依赖云端。",14,"577071"))));
     }
 }
-
-
-

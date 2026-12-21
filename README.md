@@ -2,7 +2,7 @@
 
 [下载安装包和校验值](https://github.com/Joyfulplay/management/tree/codex/downloads) · [首次配对与自动同步](docs/LAN.md) · [版本目录](versions/README.md) · [原生安卓工程](android/)
 
-当前开发版本为 **1.5.1**。Windows 代码位于 [versions/1.5](versions/1.5/)，安卓使用 Kotlin 和 Android Views。两端首次配对后在同一局域网自动同步。无需服务器，不锁机。安卓为调试签名预览版。
+当前版本为 **1.5.2**，详见[澎湃 OS 适配及跨端说明](docs/HyperOS-1.5.2.md)。Windows 代码位于 [versions/1.5](versions/1.5/)，安卓使用 Kotlin 和 Android Views。两端首次配对后在同一局域网自动同步。无需服务器，不锁机。安卓为调试签名预览版。
 
 | 工程 | 功能 |
 | --- | --- |
@@ -11,6 +11,8 @@
 | [1.4](versions/1.4/) | 任务、目标、热力图和软件交叉统计 |
 | [1.5](versions/1.5/) | 日记回顾、评分、年度日历、导出、本地网络自动同步 |
 | [Android](android/) | 原生移动端、应用归类和用时分析、历史归档、跨端同步 |
+
+Windows 升级前请从托盘退出 TimeFlow，直接运行新版安装包，无需先卸载。安装程序按 1.5、1.4、1.3、1.2 的顺序选择一个已安装版本，复用它的目录和卸载项。其他独立安装保留。1.5 系列继续使用原有个人记录，1.2–1.4 的数据保留在原目录，不会自动迁移或合并。
 
 ### 构建和测试
 
